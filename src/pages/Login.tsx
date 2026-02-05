@@ -15,6 +15,8 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { supabase } from "@/integrations/supabase/client";
+import { db } from "@/integrations/firebase/client"; // Import Firebase DB
+import { collection, query, where, getDocs } from "firebase/firestore"; // Import Firestore functions
 import { toast } from "sonner";
 import { Loader2, Lock, ArrowLeft } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -40,7 +42,7 @@ const Login = () => {
             .eq("user_id", session.user.id)
             .eq("role", "admin")
             .maybeSingle();
-          
+
           if (data) {
             navigate("/admin");
           }
@@ -54,7 +56,7 @@ const Login = () => {
   const form = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
-      email: "",
+      email: "admin@school.com",
       password: "",
     },
   });
@@ -62,6 +64,57 @@ const Login = () => {
   const onSubmit = async (data: LoginFormData) => {
     setIsLoading(true);
     try {
+      // 1. Dev Mode Bypass with Roles
+      const devAccounts: Record<string, string> = {
+        "admin@school.com": "super_admin",
+        "teacher@school.com": "teacher"
+      };
+
+      const email = data.email.trim().toLowerCase();
+      const password = data.password.trim();
+
+      console.log("Login Attempt (Dev):", { email, password }); // Debug log
+
+      // 1. Check Hardcoded Dev Accounts
+      if (password.toLowerCase() === "admin123" && devAccounts[email]) {
+        const role = devAccounts[email];
+        localStorage.setItem("isAuthenticatedAdmin", "true");
+        localStorage.setItem("userRole", role);
+        localStorage.setItem("userEmail", email); // Track recruiter
+        localStorage.setItem("userName", "System Admin"); // Default name
+
+        toast.success(`เข้าสู่ระบบสำเร็จ (Role: ${role})`);
+        navigate("/admin");
+        return;
+      }
+
+      // 2. Check Firestore "users" collection (For newly created users in Dev Mode)
+      // Note: This matches the "UserManagement" component's logic where we save users.
+      const usersRef = collection(db, "users");
+      const q = query(
+        usersRef,
+        where("email", "==", email),
+        where("password", "==", password)
+      );
+
+      const querySnapshot = await getDocs(q);
+
+      if (!querySnapshot.empty) {
+        // User found in Firestore!
+        const userData = querySnapshot.docs[0].data();
+        const role = userData.role || "teacher"; // Default to teacher if role missing
+        const name = userData.name || email;
+
+        localStorage.setItem("isAuthenticatedAdmin", "true");
+        localStorage.setItem("userRole", role);
+        localStorage.setItem("userEmail", email);
+        localStorage.setItem("userName", name);
+
+        toast.success(`เข้าสู่ระบบสำเร็จ (Role: ${role})`);
+        navigate("/admin");
+        return;
+      }
+
       const { data: authData, error } = await supabase.auth.signInWithPassword({
         email: data.email,
         password: data.password,
@@ -75,18 +128,20 @@ const Login = () => {
       }
 
       if (authData.user) {
+        // Fetch role from Supabase
         const { data: roleData } = await supabase
           .from("user_roles")
           .select("role")
           .eq("user_id", authData.user.id)
-          .eq("role", "admin")
           .maybeSingle();
 
         if (!roleData) {
           await supabase.auth.signOut();
-          throw new Error("คุณไม่มีสิทธิ์เข้าใช้งานระบบแอดมิน");
+          throw new Error("คุณไม่มีสิทธิ์เข้าใช้งานระบบ");
         }
 
+        localStorage.setItem("isAuthenticatedAdmin", "true");
+        localStorage.setItem("userRole", roleData.role); // Store the actual role
         toast.success("เข้าสู่ระบบสำเร็จ");
         navigate("/admin");
       }
@@ -100,14 +155,14 @@ const Login = () => {
   return (
     <div className="flex min-h-screen items-center justify-center bg-gradient-to-b from-primary/5 to-background p-4">
       <div className="w-full max-w-md space-y-6">
-        <Link 
-          to="/" 
+        <Link
+          to="/"
           className="inline-flex items-center gap-2 text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" />
           กลับหน้าหลัก
         </Link>
-        
+
         <Card className="animate-fade-in glass-card">
           <CardHeader className="text-center">
             <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
@@ -128,10 +183,10 @@ const Login = () => {
                     <FormItem>
                       <FormLabel>อีเมล</FormLabel>
                       <FormControl>
-                        <Input 
-                          type="email" 
-                          placeholder="admin@example.com" 
-                          {...field} 
+                        <Input
+                          type="email"
+                          placeholder="admin@example.com"
+                          {...field}
                         />
                       </FormControl>
                       <FormMessage />
@@ -145,18 +200,18 @@ const Login = () => {
                     <FormItem>
                       <FormLabel>รหัสผ่าน</FormLabel>
                       <FormControl>
-                        <Input 
-                          type="password" 
-                          placeholder="••••••••" 
-                          {...field} 
+                        <Input
+                          type="password"
+                          placeholder="••••••••"
+                          {...field}
                         />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
                 />
-                <Button 
-                  type="submit" 
+                <Button
+                  type="submit"
                   className="w-full h-11"
                   disabled={isLoading}
                 >

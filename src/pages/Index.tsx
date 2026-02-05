@@ -1,12 +1,13 @@
 import { Navbar } from "@/components/Navbar";
 import { StudentForm } from "@/components/StudentForm";
 import { GraduationCap, BookOpen, Users } from "lucide-react";
+import { Link } from "react-router-dom";
 
 const Index = () => {
   return (
     <div className="min-h-screen bg-background">
       <Navbar />
-      
+
       {/* Hero Section */}
       <section className="relative overflow-hidden border-b border-border/40 bg-gradient-to-b from-primary/5 to-background py-16">
         <div className="container">
@@ -21,9 +22,14 @@ const Index = () => {
             <p className="mb-8 text-lg text-muted-foreground">
               กรอกข้อมูลเพื่อสมัครเรียน เจ้าหน้าที่จะติดต่อกลับเพื่อยืนยันการสมัคร
             </p>
+            <div className="flex justify-center gap-4">
+              <Link to="/register" className="inline-flex items-center justify-center rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-11 rounded-md px-8">
+                สมัครเรียนทันที
+              </Link>
+            </div>
           </div>
         </div>
-        
+
         {/* Decorative Elements */}
         <div className="absolute -left-32 -top-32 h-64 w-64 rounded-full bg-primary/10 blur-3xl" />
         <div className="absolute -bottom-32 -right-32 h-64 w-64 rounded-full bg-primary/5 blur-3xl" />

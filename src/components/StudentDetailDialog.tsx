@@ -7,10 +7,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { supabase } from "@/integrations/supabase/client";
+import { Input } from "@/components/ui/input";
+import { db } from "@/integrations/firebase/client";
+import { doc, updateDoc } from "firebase/firestore";
 import { toast } from "sonner";
 import { User, Phone, MapPin, Users, CreditCard, Loader2 } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 interface Student {
   id: string;
@@ -25,7 +27,11 @@ interface Student {
   parent_name: string | null;
   parent_phone: string | null;
   deposit_status: "pending" | "paid";
+  deposit_amount?: number;
+  deposit_remaining?: number;
   tuition_status: "pending" | "paid";
+  tuition_amount?: number;
+  tuition_remaining?: number;
   created_at: string;
   updated_at: string;
 }
@@ -44,6 +50,25 @@ export function StudentDetailDialog({
   onUpdate,
 }: StudentDetailDialogProps) {
   const [isUpdating, setIsUpdating] = useState<string | null>(null);
+  const [formData, setFormData] = useState({
+    deposit_status: student.deposit_status,
+    deposit_amount: student.deposit_amount?.toString() || "",
+    deposit_remaining: student.deposit_remaining?.toString() || "",
+    tuition_status: student.tuition_status,
+    tuition_amount: student.tuition_amount?.toString() || "",
+    tuition_remaining: student.tuition_remaining?.toString() || "",
+  });
+
+  useEffect(() => {
+    setFormData({
+      deposit_status: student.deposit_status,
+      deposit_amount: student.deposit_amount?.toString() || "",
+      deposit_remaining: student.deposit_remaining?.toString() || "",
+      tuition_status: student.tuition_status,
+      tuition_amount: student.tuition_amount?.toString() || "",
+      tuition_remaining: student.tuition_remaining?.toString() || "",
+    });
+  }, [student]);
 
   const formatDate = (dateStr: string | null) => {
     if (!dateStr) return "-";
@@ -54,23 +79,26 @@ export function StudentDetailDialog({
     });
   };
 
-  const handleUpdatePayment = async (
-    field: "deposit_status" | "tuition_status",
-    newValue: "pending" | "paid"
-  ) => {
-    setIsUpdating(field);
+  const handleSavePayment = async (type: "deposit" | "tuition") => {
+    setIsUpdating(type);
     try {
-      const { data, error } = await supabase
-        .from("students")
-        .update({ [field]: newValue })
-        .eq("id", student.id)
-        .select()
-        .single();
+      const updates = type === "deposit"
+        ? {
+          deposit_status: formData.deposit_status,
+          deposit_amount: formData.deposit_amount ? Number(formData.deposit_amount) : null,
+          deposit_remaining: formData.deposit_remaining ? Number(formData.deposit_remaining) : null,
+        }
+        : {
+          tuition_status: formData.tuition_status,
+          tuition_amount: formData.tuition_amount ? Number(formData.tuition_amount) : null,
+          tuition_remaining: formData.tuition_remaining ? Number(formData.tuition_remaining) : null,
+        };
 
-      if (error) throw error;
+      const studentRef = doc(db, "students", student.id);
+      await updateDoc(studentRef, updates);
 
       toast.success("อัพเดทสถานะสำเร็จ");
-      onUpdate(data);
+      onUpdate({ ...student, ...updates });
     } catch (error: any) {
       toast.error("เกิดข้อผิดพลาด: " + error.message);
     } finally {
@@ -176,70 +204,83 @@ export function StudentDetailDialog({
               <h3 className="font-semibold">สถานะการชำระเงิน</h3>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="rounded-lg border border-border p-4">
-                <div className="mb-3 flex items-center justify-between">
+              <div className="rounded-lg border border-border p-4 space-y-4">
+                <div className="flex items-center justify-between">
                   <p className="font-medium">ค่ามัดจำ</p>
-                  <Badge
-                    className={
-                      student.deposit_status === "paid"
-                        ? "bg-success text-success-foreground"
-                        : "bg-warning text-warning-foreground"
-                    }
+                  <Button
+                    variant={formData.deposit_status === "paid" ? "default" : "outline"}
+                    size="sm"
+                    className={formData.deposit_status === "paid" ? "bg-success hover:bg-success/90" : ""}
+                    onClick={() => setFormData(prev => ({ ...prev, deposit_status: prev.deposit_status === "paid" ? "pending" : "paid" }))}
                   >
-                    {student.deposit_status === "paid" ? "ชำระแล้ว" : "รอชำระ"}
-                  </Badge>
+                    {formData.deposit_status === "paid" ? "ชำระแล้ว" : "รอชำระ"}
+                  </Button>
+                </div>
+                <div className="space-y-2">
+                  <p className="text-xs text-muted-foreground">จำนวนเงินที่ชำระ</p>
+                  <Input
+                    type="number"
+                    value={formData.deposit_amount}
+                    onChange={(e) => setFormData(prev => ({ ...prev, deposit_amount: e.target.value }))}
+                    placeholder="ระบุจำนวนเงิน"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <p className="text-xs text-muted-foreground">ค้างชำระ</p>
+                  <Input
+                    type="number"
+                    value={formData.deposit_remaining}
+                    onChange={(e) => setFormData(prev => ({ ...prev, deposit_remaining: e.target.value }))}
+                    placeholder="ระบุยอดคงเหลือ"
+                  />
                 </div>
                 <Button
-                  variant="outline"
-                  size="sm"
                   className="w-full"
-                  disabled={isUpdating === "deposit_status"}
-                  onClick={() =>
-                    handleUpdatePayment(
-                      "deposit_status",
-                      student.deposit_status === "paid" ? "pending" : "paid"
-                    )
-                  }
+                  disabled={isUpdating === "deposit"}
+                  onClick={() => handleSavePayment("deposit")}
                 >
-                  {isUpdating === "deposit_status" ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : null}
-                  {student.deposit_status === "paid"
-                    ? "เปลี่ยนเป็น รอชำระ"
-                    : "เปลี่ยนเป็น ชำระแล้ว"}
+                  {isUpdating === "deposit" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  บันทึกข้อมูลค่ามัดจำ
                 </Button>
               </div>
-              <div className="rounded-lg border border-border p-4">
-                <div className="mb-3 flex items-center justify-between">
+
+              <div className="rounded-lg border border-border p-4 space-y-4">
+                <div className="flex items-center justify-between">
                   <p className="font-medium">ค่าเทอม</p>
-                  <Badge
-                    className={
-                      student.tuition_status === "paid"
-                        ? "bg-success text-success-foreground"
-                        : "bg-warning text-warning-foreground"
-                    }
+                  <Button
+                    variant={formData.tuition_status === "paid" ? "default" : "outline"}
+                    size="sm"
+                    className={formData.tuition_status === "paid" ? "bg-success hover:bg-success/90" : ""}
+                    onClick={() => setFormData(prev => ({ ...prev, tuition_status: prev.tuition_status === "paid" ? "pending" : "paid" }))}
                   >
-                    {student.tuition_status === "paid" ? "ชำระแล้ว" : "รอชำระ"}
-                  </Badge>
+                    {formData.tuition_status === "paid" ? "ชำระแล้ว" : "รอชำระ"}
+                  </Button>
+                </div>
+                <div className="space-y-2">
+                  <p className="text-xs text-muted-foreground">จำนวนเงินที่ชำระ</p>
+                  <Input
+                    type="number"
+                    value={formData.tuition_amount}
+                    onChange={(e) => setFormData(prev => ({ ...prev, tuition_amount: e.target.value }))}
+                    placeholder="ระบุจำนวนเงิน"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <p className="text-xs text-muted-foreground">ค้างชำระ</p>
+                  <Input
+                    type="number"
+                    value={formData.tuition_remaining}
+                    onChange={(e) => setFormData(prev => ({ ...prev, tuition_remaining: e.target.value }))}
+                    placeholder="ระบุยอดคงเหลือ"
+                  />
                 </div>
                 <Button
-                  variant="outline"
-                  size="sm"
                   className="w-full"
-                  disabled={isUpdating === "tuition_status"}
-                  onClick={() =>
-                    handleUpdatePayment(
-                      "tuition_status",
-                      student.tuition_status === "paid" ? "pending" : "paid"
-                    )
-                  }
+                  disabled={isUpdating === "tuition"}
+                  onClick={() => handleSavePayment("tuition")}
                 >
-                  {isUpdating === "tuition_status" ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : null}
-                  {student.tuition_status === "paid"
-                    ? "เปลี่ยนเป็น รอชำระ"
-                    : "เปลี่ยนเป็น ชำระแล้ว"}
+                  {isUpdating === "tuition" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  บันทึกข้อมูลค่าเทอม
                 </Button>
               </div>
             </div>

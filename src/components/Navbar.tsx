@@ -1,3 +1,4 @@
+
 import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { GraduationCap, LogIn, LogOut } from "lucide-react";
@@ -11,33 +12,6 @@ export function Navbar() {
   const [isAdmin, setIsAdmin] = useState(false);
   const navigate = useNavigate();
 
-  useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (event, session) => {
-        setSession(session);
-        setUser(session?.user ?? null);
-        
-        if (session?.user) {
-          setTimeout(() => {
-            checkAdminRole(session.user.id);
-          }, 0);
-        } else {
-          setIsAdmin(false);
-        }
-      }
-    );
-
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      if (session?.user) {
-        checkAdminRole(session.user.id);
-      }
-    });
-
-    return () => subscription.unsubscribe();
-  }, []);
-
   const checkAdminRole = async (userId: string) => {
     const { data, error } = await supabase
       .from("user_roles")
@@ -45,12 +19,63 @@ export function Navbar() {
       .eq("user_id", userId)
       .eq("role", "admin")
       .maybeSingle();
-    
+
     setIsAdmin(!!data);
   };
 
+  useEffect(() => {
+    // Check for bypass flag
+    const isDevAdmin = localStorage.getItem("isAuthenticatedAdmin") === "true";
+    if (isDevAdmin) {
+      setUser({ id: "dev-admin", email: "admin@school.com" } as User);
+      setIsAdmin(true);
+    }
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      (event, session) => {
+        setSession(session);
+        setUser(session?.user ?? null);
+
+        if (session?.user) {
+          setTimeout(() => {
+            checkAdminRole(session.user.id);
+          }, 0);
+        } else {
+          // Keep admin state if bypass is active
+          const isDev = localStorage.getItem("isAuthenticatedAdmin") === "true";
+          if (isDev) {
+            setUser({ id: "dev-admin", email: "admin@school.com" } as User);
+            setIsAdmin(true);
+          } else {
+            setIsAdmin(false);
+          }
+        }
+      }
+    );
+
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setSession(session);
+
+      const isDev = localStorage.getItem("isAuthenticatedAdmin") === "true";
+      if (isDev) {
+        setUser({ id: "dev-admin", email: "admin@school.com" } as User);
+        setIsAdmin(true);
+      } else {
+        setUser(session?.user ?? null);
+        if (session?.user) {
+          checkAdminRole(session.user.id);
+        }
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
   const handleLogout = async () => {
+    localStorage.removeItem("isAuthenticatedAdmin");
     await supabase.auth.signOut();
+    setUser(null);
+    setIsAdmin(false);
     navigate("/");
   };
 
@@ -58,12 +83,14 @@ export function Navbar() {
     <nav className="sticky top-0 z-50 w-full border-b border-border/40 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/60">
       <div className="container flex h-16 items-center justify-between">
         <Link to="/" className="flex items-center gap-2 transition-opacity hover:opacity-80">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary">
-            <GraduationCap className="h-6 w-6 text-primary-foreground" />
-          </div>
+          <img
+            src="https://www.ecvc.ac.th/GRADE-ECVE/images/logo.png"
+            alt="School Logo"
+            className="h-10 w-auto"
+          />
           <span className="text-xl font-semibold text-foreground">ระบบรับสมัครนักเรียน</span>
         </Link>
-        
+
         <div className="flex items-center gap-4">
           {user && isAdmin ? (
             <>
