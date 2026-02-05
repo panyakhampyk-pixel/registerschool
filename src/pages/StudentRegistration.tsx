@@ -9,7 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
-import { User, Home, Users, GraduationCap, FileText, Banknote, UserCheck, Loader2, CheckCircle } from "lucide-react";
+import { User, Home, Users, GraduationCap, FileText, Banknote, UserCheck, Loader2, CheckCircle, LogIn } from "lucide-react";
+import { Link } from "react-router-dom";
 import { db } from "@/integrations/firebase/client";
 import { collection, addDoc, serverTimestamp, getDocs, query, orderBy, where } from "firebase/firestore";
 import { toast } from "sonner";
@@ -253,11 +254,26 @@ const StudentRegistration = () => {
     }
 
     return (
-        <div className="min-h-screen bg-gray-50 py-8 px-4 sm:px-6 lg:px-8">
+        <div className="min-h-screen bg-gray-50 py-8 px-4 sm:px-6 lg:px-8 relative">
+            {/* Login Button (Top Right) */}
+            <div className="absolute right-4 top-4 z-10">
+                <Link to="/login">
+                    <Button variant="outline" size="sm" className="gap-2 bg-white/80 hover:bg-white">
+                        <LogIn className="h-4 w-4" />
+                        <span className="hidden sm:inline">เจ้าหน้าที่เข้าสู่ระบบ</span>
+                    </Button>
+                </Link>
+            </div>
+
             <div className="max-w-4xl mx-auto space-y-8">
-                <div className="text-center">
+                <div className="text-center pt-8">
+                    <img
+                        src="https://www.ecvc.ac.th/GRADE-ECVE/images/logo.png"
+                        alt="School Logo"
+                        className="h-24 w-auto mx-auto mb-6 hover:scale-105 transition-transform duration-300"
+                    />
                     <h1 className="text-3xl font-bold text-gray-900">แบบฟอร์มรับสมัครนักเรียน</h1>
-                    <p className="mt-2 text-gray-600">กรุณากรอกข้อมูลให้ครบถ้วนและเป็นความจริง</p>
+                    <p className="mt-2 text-gray-600">วิทยาลัยอาชีวศึกษาเอกปัญญาหริภุญชัย</p>
                 </div>
 
                 <Form {...form}>
